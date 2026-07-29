@@ -1,8 +1,8 @@
 {
   "cnn_1d": {
-    "accuracy": 0.25,
-    "macro_f1": 0.1929855353144102,
-    "epochs_run": 16
+    "accuracy": 0.5277777777777778,
+    "macro_f1": 0.5293097913322632,
+    "epochs_run": 126
   },
   "random_forest": {
     "accuracy": 0.4888888888888889,

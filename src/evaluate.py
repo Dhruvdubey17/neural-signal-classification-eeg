@@ -101,7 +101,12 @@ def cross_validate(x_raw, x_bp, y, groups, class_names, scheme, cnn_epochs, tree
             f1s.append(f1_score(truth, preds, average="macro"))
             pooled_true.append(truth)
             pooled_pred.append(preds)
-            print(f"  {name:<14} fold {k}/{len(folds)}  acc {accs[-1]:.3f}  macro-f1 {f1s[-1]:.3f}")
+            # Flush: a full CV pass takes tens of minutes and the block buffer
+            # would otherwise hide all progress until the very end.
+            print(
+                f"  {name:<14} fold {k}/{len(folds)}  acc {accs[-1]:.3f}  macro-f1 {f1s[-1]:.3f}",
+                flush=True,
+            )
 
         pooled_true = np.concatenate(pooled_true)
         pooled_pred = np.concatenate(pooled_pred)
@@ -368,17 +373,28 @@ def write_report(all_results, tables, class_names, n_epochs, n_subjects, path) -
         ]
     else:
         lines += [
-            f"The CNN gets no such prior. It has to discover band-limited power from "
-            f"{config.EPOCH_SAMPLES} raw samples x 64 channels using roughly {n_epochs} labelled "
-            "epochs - a few hundred per class. The parameter-to-example ratio is the binding "
-            "constraint, not the architecture: convolution over raw EEG is expressive enough to "
-            "represent a band-power detector and more, but there is not enough data here to fit it "
-            "reliably, so the extra capacity mostly buys variance.",
+            "The CNN gets no such prior, and the interesting part is what it took to make it "
+            "competitive at all. The first version here was a conventional stack of dense `Conv1d` "
+            "blocks over all 64 channels, 128k parameters. It drove training accuracy to 0.79 while "
+            "validation sat at 0.34 and validation loss diverged from the first epoch, so early "
+            "stopping correctly returned an untrained network at chance. The version measured above "
+            "is 4.1k parameters: a 1x1 spatial mixdown, depthwise temporal filters, and a "
+            "log-mean-square pooling layer.",
             "",
-            "The honest conclusion is that on this subset the temporal structure the CNN could in "
-            "principle exploit does not pay for the data it costs to learn. The band-power features "
-            "are not merely adequate - they encode the right inductive bias at zero sample cost, "
-            "which is exactly what helps most in a small-data regime.",
+            "Every one of those changes moves the network *towards* the band-power baseline. A 1x1 "
+            "spatial convolution is a learned CSP filter; a depthwise temporal kernel is a learned "
+            "band-pass; log-mean-square pooling is exactly the log band power the classical feature "
+            "table computes with Welch. What made the CNN work was giving it the same inductive "
+            "bias the hand-crafted features already had.",
+            "",
+            "So the honest reading is not that the CNN failed to find temporal structure - it is "
+            "that once the model is small enough to fit this much data, it converges on "
+            "substantially the same representation the baseline starts from, and then has to spend "
+            "its remaining freedom learning band edges and spatial filters that the feature "
+            "pipeline simply asserts for free. At ~900 epochs that trade does not pay. The temporal "
+            "detail the raw signal still carries beyond band power - onset latency, waveform "
+            "asymmetry - is evidently either weak in this data or needs more examples to extract "
+            "than are available.",
             "",
         ]
 
@@ -424,8 +440,13 @@ def write_report(all_results, tables, class_names, n_epochs, n_subjects, path) -
         "- The obvious next step for the classical side is CSP (common spatial patterns) before band "
         "power - it learns the spatial filters that band power currently has to find channel by "
         "channel, and it is the standard strong baseline in this literature.",
-        "- The obvious next step for the CNN is heavier regularisation and augmentation, or a "
-        "subject-adaptive fine-tuning step, rather than a deeper stack.",
+        "- The next step for the CNN is more data, augmentation, or subject-adaptive fine-tuning - "
+        "not a deeper stack. Depth was tried and is what broke it; see the parameter-budget test in "
+        "`tests/test_models.py`.",
+        "- Worth noting that the ranking is close enough, and the fold spread wide enough, that with "
+        f"{config.N_FOLDS} folds over {n_epochs} epochs this comparison should not be read as a "
+        "significance test. It separates 'roughly comparable' from 'clearly broken', which is the "
+        "question that was actually asked.",
         "",
         "## Files",
         "",

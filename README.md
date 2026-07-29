@@ -49,12 +49,37 @@ raw epoch tensor always describe the same recordings. Dataset details are in
 
 ## Models
 
-**1D CNN** (PyTorch) — three `Conv1d` + `BatchNorm1d` + ReLU blocks
-(64/128/128 channels, kernels 7/5/3) with max-pooling and dropout between
-blocks, global average pooling, then a 64-unit dense head. Trained with AdamW
-and early stopping on validation loss. Per-epoch, per-channel standardisation
-happens *inside* `forward`, so the exported ONNX graph takes raw volts and
-there is no train/serve skew from a separate scaler.
+**1D CNN** (PyTorch) — two stacked `Conv1d` + `BatchNorm1d` blocks, global
+pooling, dropout, dense head. Trained with AdamW and early stopping on
+validation loss. 4.1k parameters.
+
+- **Spatial block**: `Conv1d(64, 32, kernel_size=1)` mixes the electrodes into
+  32 components — the learned analogue of CSP.
+- **Temporal block**: depthwise `Conv1d(32, 64, kernel_size=25, groups=32)`,
+  two band-pass-like filters per component. Kernel 25 at 160 Hz spans ~156 ms,
+  enough to resolve a mu/beta cycle.
+- **Global pooling**: `log(mean(x²))` over time — the log band power of each
+  feature map.
+- **Head**: dropout, then a linear classifier.
+
+Two design choices matter more than depth here, and both are enforced by tests:
+
+*Both convolution stages stay linear* (batch norm, no rectifier). A spatial
+filter for oscillatory power is a signed weighted sum of electrodes and a
+band-pass is a signed FIR kernel; a rectifier between them destroys the
+cancellation both rely on. The squaring inside the pooling layer supplies the
+non-linearity. Inserting an ELU collapses the validation-loss minimum onto
+epoch 3.
+
+*Capacity is the binding constraint.* An earlier version with a dense
+`Conv1d` over all 64 channels (128k parameters) drove training accuracy to
+0.79 while validation sat at 0.34, and validation loss diverged from the first
+epoch — early stopping then returned an untrained network at chance. The
+spatial/temporal factorisation is what makes the model fit ~900 epochs at all.
+
+Per-epoch, per-channel standardisation happens *inside* `forward`, so the
+exported ONNX graph takes raw volts and there is no train/serve skew from a
+separate scaler.
 
 **Random Forest** — 500 trees on the 320-column band-power table,
 `max_features="sqrt"` to decorrelate trees across highly correlated channels.
