@@ -7,7 +7,7 @@ waveform shape) that per-band integration discards.
 The architecture follows the spatial-filter-then-temporal-filter decomposition
 that works on small EEG corpora. A first 1x1 convolution mixes the 64
 electrodes into a smaller set of spatial components - the learned analogue of
-CSP - and the depthwise convolutions that follow act on each component's own
+CSP - and the depthwise convolution that follows acts on each component's own
 time course. Keeping the two factorised is what makes the model fit at all:
 a dense Conv1d over 64 channels x kernel 7 costs ~28k parameters in the first
 layer alone and memorises 540 training epochs outright.
@@ -39,7 +39,7 @@ class LogVarPool(nn.Module):
 
 
 class EEGCNN(nn.Module):
-    """Spatial mixing -> stacked depthwise temporal blocks -> log-power head.
+    """Spatial mixing -> depthwise temporal filtering -> log-power head.
 
     Input is (batch, n_channels, n_samples) of raw volts. Per-epoch,
     per-channel standardisation happens inside ``forward`` so the same

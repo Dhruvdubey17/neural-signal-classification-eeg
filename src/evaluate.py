@@ -344,6 +344,24 @@ def write_report(all_results, tables, class_names, n_epochs, n_subjects, path) -
         f"{cnn['macro_f1_std']:.3f} for the CNN and {best_classical['macro_f1_std']:.3f} for that "
         f"baseline, so on this dataset at this size, {verdict}.",
         "",
+    ]
+
+    # The verdict is only complete if it says which setting it applies to.
+    if subject is not None:
+        sub_cnn = subject["cnn_1d"]["macro_f1_mean"]
+        sub_classical = max(
+            subject[n]["macro_f1_mean"] for n in ("random_forest", "svm_rbf") if n in subject
+        )
+        if sub_cnn > sub_classical:
+            lines += [
+                "That answer is specific to the trial-level setting, and it reverses when subjects "
+                f"are held out: there the CNN leads at {sub_cnn:.3f} macro-F1 against "
+                f"{sub_classical:.3f} for the best classical baseline. See the fold-scheme section "
+                "below - it is the most interesting result in this comparison.",
+                "",
+            ]
+
+    lines += [
         "### Why",
         "",
         "The comparison is really about what the two representations throw away. Welch band power "
@@ -416,8 +434,8 @@ def write_report(all_results, tables, class_names, n_epochs, n_subjects, path) -
             n: trial[n]["macro_f1_mean"] - subject[n]["macro_f1_mean"] for n in subject if n in trial
         }
         lines += [
-            "Every model loses accuracy when subjects are held out entirely: "
-            + ", ".join(f"{PRETTY.get(n, n)} {d:+.3f}" for n, d in drop.items())
+            "Every model loses ground when subjects are held out entirely: "
+            + ", ".join(f"{PRETTY.get(n, n)} -{d:.3f}" for n, d in drop.items())
             + " macro-F1. The best subject-independent model is "
             f"{PRETTY.get(sub_best, sub_best)} at {sub_best_scores['macro_f1_mean']:.3f} "
             f"(chance {chance:.3f}).",
@@ -430,6 +448,36 @@ def write_report(all_results, tables, class_names, n_epochs, n_subjects, path) -
             "trial-level number is measuring subject identity as much as imagined movement.",
             "",
         ]
+
+        # The two schemes can rank the models differently; when they do, that
+        # reversal is more informative than either ranking on its own.
+        if sub_best != winner:
+            lines += [
+                f"**The ranking also flips.** {PRETTY.get(winner, winner)} wins within subjects, but "
+                f"{PRETTY.get(sub_best, sub_best)} wins across them "
+                f"({sub_best_scores['macro_f1_mean']:.3f} vs "
+                f"{subject[winner]['macro_f1_mean']:.3f} macro-F1), and it degrades least "
+                f"(-{drop[sub_best]:.3f} against -{drop[winner]:.3f}). The two schemes are answering "
+                "different questions, so the honest answer to 'which model is best' is 'for which "
+                "deployment?'",
+                "",
+                "The mechanism is plausible and worth stating carefully. The band-power table is "
+                "indexed by *electrode*: column 'C3 alpha' means whatever C3 alpha means for the "
+                "subject in question, and resting mu amplitude at a given electrode varies several-"
+                "fold across people. The CNN's spatial layer instead learns a weighted combination "
+                "of electrodes, and its per-epoch standardisation removes each recording's overall "
+                "gain, so what reaches the classifier is closer to a relative spatial pattern than "
+                "an absolute per-channel power. A relative pattern is exactly the kind of feature "
+                "that survives a change of subject.",
+                "",
+                "The caution is that all subject-independent numbers here sit close to the "
+                f"{chance:.3f} chance line - "
+                f"{PRETTY.get(sub_best, sub_best)} reaches "
+                f"{subject[sub_best]['accuracy_mean']:.3f} accuracy, the others less - and the fold "
+                "spread is wide. This is a directional finding about which representation transfers, "
+                "not a usable cross-subject decoder.",
+                "",
+            ]
 
     lines += [
         "### Practical read",

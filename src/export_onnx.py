@@ -111,6 +111,7 @@ def main() -> None:
 
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    config.RESULTS.mkdir(parents=True, exist_ok=True)  # holds the parity report
 
     name = args.model or best_model_name()
     print(f"exporting best model: {name}")

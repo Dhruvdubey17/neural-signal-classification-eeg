@@ -1,0 +1,7 @@
+{
+  "n_test": 180,
+  "label_agreement": 1.0,
+  "labels_match_exactly": true,
+  "exported_model": "svm_rbf",
+  "onnx_path": "/Users/dhruvdubey/Files/PersonalProjects/NeuralSignalClassificationEEG/models/model.onnx"
+}
