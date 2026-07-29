@@ -8,12 +8,14 @@ SPLITS   := data/processed/splits.npz
 COMPARE  := results/model_comparison.csv
 ONNX     := models/model.onnx
 
-.PHONY: all run setup data features train evaluate export test test-unit test-integration clean distclean
+# Note: the ONNX stage target is named `onnx`, not `export` — `export` is a
+# reserved GNU make directive and cannot be used as a target name.
+.PHONY: all run setup data features train evaluate onnx test test-unit test-integration test-all clean distclean help
 
 all: run
 
 ## run: full pipeline, download -> features -> train -> evaluate -> export
-run: export
+run: onnx
 
 $(VENV):
 	python3 -m venv $(VENV)
@@ -24,23 +26,29 @@ setup: $(VENV)
 	$(PIP) install -r requirements.txt
 
 ## data: fetch the .edf files and build the epoch tensor (cached downloads)
-data $(EPOCHS):
+data: $(EPOCHS)
+$(EPOCHS):
 	$(PYTHON) -m src.data_loading
 
 ## features: Welch band powers plus the fixed train/val/test split
-features $(FEATURES) $(SPLITS): $(EPOCHS)
+features: $(FEATURES)
+$(FEATURES): $(EPOCHS)
 	$(PYTHON) -m src.features
+# Written by the same command; listed separately so make 3.81 (no grouped
+# targets) does not invoke the recipe once per output.
+$(SPLITS): $(FEATURES)
 
 ## train: fit all three models on the fixed split and save artefacts
-train: $(FEATURES)
+train: $(FEATURES) $(SPLITS)
 	$(PYTHON) -m src.train
 
 ## evaluate: 5-fold CV comparison, writes csv, png and REPORT.md
-evaluate $(COMPARE): $(FEATURES)
+evaluate: $(COMPARE)
+$(COMPARE): $(FEATURES)
 	$(PYTHON) -m src.evaluate
 
-## export: export the winning model to ONNX and verify inference parity
-export $(ONNX): train $(COMPARE)
+## onnx: export the winning model to ONNX and verify inference parity
+onnx: train $(COMPARE)
 	$(PYTHON) -m src.export_onnx
 
 ## test: unit tests only (fast, no network)
@@ -51,7 +59,7 @@ test test-unit:
 test-integration:
 	$(PYTHON) -m pytest -v -m integration
 
-## test-all: everything
+## test-all: unit and integration tests
 test-all:
 	$(PYTHON) -m pytest -v
 
@@ -64,3 +72,7 @@ clean:
 ## distclean: also delete the raw download cache
 distclean: clean
 	rm -rf data/raw/MNE-eegbci-data
+
+## help: list targets
+help:
+	@grep -E '^## ' $(MAKEFILE_LIST) | sed 's/## /  /'
