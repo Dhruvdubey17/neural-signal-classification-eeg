@@ -1,6 +1,14 @@
 .venv/
 __pycache__/
 *.pyc
+.pytest_cache/
+
+# Rebuilt by `make run`; the .edf cache is large and the processed tensors
+# are derived from it.
 data/raw/
 data/processed/
-.pytest_cache/
+
+# Intermediate fitted models. The exported models/model.onnx is the
+# deliverable and stays tracked.
+models/*.pt
+models/*.joblib
