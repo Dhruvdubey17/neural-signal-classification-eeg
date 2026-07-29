@@ -8,6 +8,33 @@ native predictions.
 
 Classes: `left_fist`, `right_fist`, `both_fists`, `both_feet` (chance = 0.25).
 
+## Result
+
+5-fold stratified CV over 900 epochs from 10 subjects (chance = 0.250):
+
+| Model | Trial-level macro-F1 | Subject-held-out macro-F1 |
+|---|---|---|
+| SVM (RBF) on band power | **0.551 ± 0.024** | 0.237 ± 0.027 |
+| 1D CNN on raw epochs | 0.482 ± 0.027 | **0.279 ± 0.048** |
+| Random Forest on band power | 0.450 ± 0.014 | 0.211 ± 0.039 |
+
+**No — the CNN does not beat the classical baselines**, in the setting people
+usually quote. The RBF SVM on hand-crafted band power wins by 0.069 macro-F1.
+
+The reason is that band power is not a neutral feature set: it hard-codes the
+mu/beta sensorimotor prior the task actually turns on. The CNN has to learn
+that prior from ~900 labelled epochs, and everything that made it work —
+spatial mixing, depthwise band-pass-like kernels, log-power pooling — moves it
+*towards* the baseline's representation rather than past it.
+
+The ranking reverses when whole subjects are held out, where the CNN leads and
+degrades least. Band-power columns are indexed by electrode, and per-electrode
+resting power varies several-fold across people; the CNN's learned spatial
+combinations plus per-epoch standardisation transfer better. All
+subject-independent numbers sit near chance though, so treat that as a
+directional finding about representations, not a working cross-subject
+decoder. Full discussion in [`results/REPORT.md`](results/REPORT.md).
+
 ## Quick start
 
 ```bash
