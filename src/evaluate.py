@@ -24,6 +24,7 @@ matplotlib.use("Agg")  # headless: the pipeline runs under make/pytest
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.transforms import blended_transform_factory
 from sklearn.metrics import (
     accuracy_score,
     confusion_matrix,
@@ -184,7 +185,19 @@ def plot_comparison(results, out_path, n_classes: int, scheme_label: str) -> Non
 
     chance = 1.0 / n_classes
     ax.axhline(chance, color=MUTED, linestyle="--", linewidth=1)
-    ax.text(len(names) - 0.42, chance + 0.008, f"chance ({chance:.2f})", fontsize=8, color=MUTED, ha="right")
+    # Blended transform: x in axes fraction keeps the label inside the frame
+    # regardless of how many models are plotted, y tracks the chance line.
+    label_pos = blended_transform_factory(ax.transAxes, ax.transData)
+    ax.text(
+        0.995,
+        chance + 0.012,
+        f"chance ({chance:.2f})",
+        transform=label_pos,
+        fontsize=8,
+        color=MUTED,
+        ha="right",
+        va="bottom",
+    )
 
     ax.set_xticks(x, labels, color=INK)
     ax.set_ylabel("Score", color=MUTED)

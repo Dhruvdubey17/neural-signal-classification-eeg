@@ -7,7 +7,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from src.models.classical import BUILDERS, build_rf, build_svm
-from src.models.cnn import EEGCNN, TrainConfig, predict, train_cnn
+from src.models.cnn import EEGCNN, LogVarPool, TrainConfig, predict, train_cnn
 
 N_CHANNELS, N_SAMPLES, N_CLASSES = 8, 160, 4
 
@@ -58,13 +58,44 @@ def test_internal_normalisation_removes_amplitude_scale():
     """Per-epoch standardisation inside forward makes the model gain-invariant.
 
     This is what lets the ONNX graph accept raw volts with no external scaler.
+    Invariance is exact in real arithmetic but only holds to ~1e-3 in float32:
+    rescaling by 1e-5 and squaring in the pooling layer costs a few digits.
+    Predictions, which are what callers consume, must be identical.
     """
     model = EEGCNN(N_CHANNELS, N_CLASSES).eval()
     x = torch.randn(4, N_CHANNELS, N_SAMPLES)
     with torch.no_grad():
         base = model(x)
-        scaled = model(x * 1e-5)
-    torch.testing.assert_close(base, scaled, rtol=1e-3, atol=1e-4)
+        scaled = model(x * 1e-5)  # volts rather than arbitrary units
+
+    np.testing.assert_array_equal(base.argmax(1).numpy(), scaled.argmax(1).numpy())
+    torch.testing.assert_close(base, scaled, rtol=1e-2, atol=1e-3)
+
+
+def test_logvar_pool_computes_log_mean_square():
+    """The pooling layer is the model's band-power estimator; verify the maths."""
+    x = torch.tensor([[[3.0, -3.0, 3.0, -3.0]]])  # mean square = 9
+    torch.testing.assert_close(LogVarPool()(x), torch.log(torch.tensor([[9.0 + 1e-6]])))
+
+
+def test_logvar_pool_tracks_oscillation_amplitude():
+    """Doubling amplitude must add log(4) to the pooled value."""
+    t = torch.arange(320, dtype=torch.float32) / 160.0
+    wave = torch.sin(2 * torch.pi * 10 * t).reshape(1, 1, -1)
+    delta = (LogVarPool()(2 * wave) - LogVarPool()(wave)).item()
+    assert delta == pytest.approx(float(np.log(4.0)), abs=1e-3)
+
+
+def test_model_stays_within_its_parameter_budget():
+    """Capacity is the binding constraint on ~900 epochs of EEG.
+
+    A dense Conv1d over all 64 channels costs ~28k parameters in the first
+    layer alone and memorises the training split; the spatial/temporal
+    factorisation keeps the whole model an order of magnitude smaller. This
+    guards that property against a well-meaning "let's go deeper" change.
+    """
+    n_params = sum(p.numel() for p in EEGCNN(64, 4).parameters())
+    assert n_params < 20_000, f"model grew to {n_params} parameters"
 
 
 def test_flat_channel_does_not_produce_nan():
