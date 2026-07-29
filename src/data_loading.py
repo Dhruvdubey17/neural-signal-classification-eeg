@@ -50,15 +50,20 @@ def preprocess_raw(raw: mne.io.BaseRaw) -> mne.io.BaseRaw:
     return raw
 
 
-def epochs_from_run(path: str, run: int) -> tuple[np.ndarray, np.ndarray]:
-    """Cut labelled imagery epochs out of a single run file."""
+def epochs_from_run(path: str, run: int) -> tuple[np.ndarray, np.ndarray, list]:
+    """Cut labelled imagery epochs out of a single run file.
+
+    Returns the epoch tensor, its labels, and the channel names as they stand
+    after ``standardize`` renaming.
+    """
     raw = preprocess_raw(mne.io.read_raw_edf(path, preload=True, verbose="ERROR"))
+    channels = list(raw.ch_names)
 
     wanted = {desc: code for (r, desc), code in config.LABEL_MAP.items() if r == run}
     events, event_id = mne.events_from_annotations(raw, verbose="ERROR")
     selected = {desc: eid for desc, eid in event_id.items() if desc in wanted}
     if not selected:
-        return np.empty((0, len(raw.ch_names), config.EPOCH_SAMPLES)), np.empty(0, dtype=int)
+        return np.empty((0, len(channels), config.EPOCH_SAMPLES)), np.empty(0, dtype=int), channels
 
     epochs = mne.Epochs(
         raw,
@@ -74,7 +79,7 @@ def epochs_from_run(path: str, run: int) -> tuple[np.ndarray, np.ndarray]:
     x = epochs.get_data(copy=True)[:, :, : config.EPOCH_SAMPLES]
     codes = {eid: wanted[desc] for desc, eid in selected.items()}
     y = np.array([codes[e] for e in epochs.events[:, 2]], dtype=int)
-    return x.astype(np.float32), y
+    return x.astype(np.float32), y, channels
 
 
 def build_dataset(subjects=None, runs=None):
@@ -89,12 +94,13 @@ def build_dataset(subjects=None, runs=None):
             # than trusting the fetcher to preserve the requested order; T1/T2
             # mean different classes per run, so a mismatch silently mislabels.
             run = int(re.search(r"R(\d+)\.edf$", str(path)).group(1))
-            x, y = epochs_from_run(path, run)
+            x, y, run_channels = epochs_from_run(path, run)
             if len(y) == 0:
                 continue
             if channels is None:
-                channels = mne.io.read_raw_edf(path, preload=False, verbose="ERROR").ch_names
-                channels = [c.strip(".").replace("..", "") for c in channels]
+                channels = run_channels
+            elif channels != run_channels:
+                raise RuntimeError(f"channel names differ in {path}")
             xs.append(x)
             ys.append(y)
             groups.append(np.full(len(y), subject, dtype=int))

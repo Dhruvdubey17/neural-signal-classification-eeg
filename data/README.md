@@ -41,11 +41,11 @@ standard capitalisation and they are then matched against MNE's
 Channel order as stored in `data/processed/epochs.npz` under the `channels` key:
 
 ```
-Fc5 Fc3 Fc1 Fcz Fc2 Fc4 Fc6  C5  C3  C1  Cz  C2  C4  C6
-Cp5 Cp3 Cp1 Cpz Cp2 Cp4 Cp6  Fp1 Fpz Fp2 Af7 Af3 Afz Af4
-Af8  F7  F5  F3  F1  Fz  F2   F4  F6  F8 Ft7 Ft8  T7  T8
- T9 T10 Tp7 Tp8  P7  P5  P3   P1  Pz  P2  P4  P6  P8 Po7
-Po3 Poz Po4 Po8  O1  Oz  O2  Iz
+FC5 FC3 FC1 FCz FC2 FC4 FC6  C5  C3  C1  Cz  C2  C4  C6
+CP5 CP3 CP1 CPz CP2 CP4 CP6 Fp1 Fpz Fp2 AF7 AF3 AFz AF4
+AF8  F7  F5  F3  F1  Fz  F2  F4  F6  F8 FT7 FT8  T7  T8
+ T9 T10 TP7 TP8  P7  P5  P3  P1  Pz  P2  P4  P6  P8 PO7
+PO3 POz PO4 PO8  O1  Oz  O2  Iz
 ```
 
 No channels are dropped. The sensorimotor electrodes that carry the mu/beta

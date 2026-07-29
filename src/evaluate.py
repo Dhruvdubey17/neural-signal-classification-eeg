@@ -300,19 +300,31 @@ def write_report(all_results, tables, class_names, n_epochs, n_subjects, path) -
             "",
         ]
 
+    # 0.02 macro-F1 is roughly the fold-to-fold noise floor at this sample
+    # size, so smaller margins are reported as a tie rather than a winner.
+    cnn_wins = cnn_margin > 0.02
+    cnn_ties = abs(cnn_margin) <= 0.02
+    answer = "Yes" if cnn_wins else ("Not meaningfully" if cnn_ties else "No")
     verdict = (
         "the CNN earns its complexity"
-        if cnn_margin > 0.02
-        else "the CNN does **not** earn its complexity"
+        if cnn_wins
+        else (
+            "the CNN does not clearly earn its complexity"
+            if cnn_ties
+            else "the CNN does **not** earn its complexity"
+        )
     )
+
     lines += [
         "## Discussion",
         "",
-        f"### Did the learned model beat the classical baselines? {'Yes' if cnn_margin > 0.02 else 'No'}",
+        f"### Did the learned model beat the classical baselines? {answer}",
         "",
         f"On trial-level folds the CNN reaches {cnn['macro_f1_mean']:.3f} macro-F1 against "
         f"{best_classical['macro_f1_mean']:.3f} for the best classical baseline, a margin of "
-        f"{cnn_margin:+.3f}. On this dataset at this size, {verdict}.",
+        f"{cnn_margin:+.3f}. Fold-to-fold standard deviation is "
+        f"{cnn['macro_f1_std']:.3f} for the CNN and {best_classical['macro_f1_std']:.3f} for that "
+        f"baseline, so on this dataset at this size, {verdict}.",
         "",
         "### Why",
         "",
@@ -320,29 +332,55 @@ def write_report(all_results, tables, class_names, n_epochs, n_subjects, path) -
         "integrates each channel's spectrum into five numbers per band, which discards all phase and "
         "all within-window timing: when the event-related desynchronisation starts, how fast mu "
         "power falls off, whether the rebound has begun before the window closes. What it keeps is "
-        "exactly the feature that the motor imagery literature says carries most of the signal - "
+        "exactly the feature the motor imagery literature says carries most of the signal - "
         "sustained mu (8-13 Hz) and beta (13-30 Hz) power lateralised over sensorimotor cortex. That "
-        "is a very strong prior, hand-installed for free.",
+        "is a strong prior, hand-installed for free.",
         "",
-        f"The CNN gets no such prior. It has to discover band-limited power from {config.EPOCH_SAMPLES} "
-        f"raw samples x 64 channels using roughly {n_epochs} labelled epochs - a few hundred per class. "
-        "The parameter-to-example ratio is the binding constraint, not the architecture: convolution "
-        "over raw EEG is expressive enough to represent a band-power detector and more, but there is "
-        "not enough data to fit it reliably, so the extra capacity mostly buys variance. That shows up "
-        "directly in the fold-to-fold spread in the table above.",
-        "",
+    ]
+
+    if cnn_wins:
+        lines += [
+            f"The CNN gets no such prior, and it still came out ahead by {cnn_margin:.3f} macro-F1. "
+            "That is the signature of temporal structure the band-power table cannot express: "
+            "convolution over raw samples can key on *when* within the window desynchronisation "
+            "appears and on the shape of the waveform, both of which are integrated away the moment "
+            f"a spectrum is collapsed into {len(config.BANDS)} numbers per channel. The margin is the "
+            "part of the signal the hand-crafted features discard.",
+            "",
+            "The caveat is sample size. With roughly "
+            f"{n_epochs} labelled epochs the advantage rests on relatively few examples per class, so "
+            "the fold spread above should be read alongside the mean before treating the ordering as "
+            "settled.",
+            "",
+        ]
+    else:
+        lines += [
+            f"The CNN gets no such prior. It has to discover band-limited power from "
+            f"{config.EPOCH_SAMPLES} raw samples x 64 channels using roughly {n_epochs} labelled "
+            "epochs - a few hundred per class. The parameter-to-example ratio is the binding "
+            "constraint, not the architecture: convolution over raw EEG is expressive enough to "
+            "represent a band-power detector and more, but there is not enough data here to fit it "
+            "reliably, so the extra capacity mostly buys variance.",
+            "",
+            "The honest conclusion is that on this subset the temporal structure the CNN could in "
+            "principle exploit does not pay for the data it costs to learn. The band-power features "
+            "are not merely adequate - they encode the right inductive bias at zero sample cost, "
+            "which is exactly what helps most in a small-data regime.",
+            "",
+        ]
+
+    lines += [
         "The two classical models fail differently, which is informative. The RBF SVM works in the "
         "full standardised feature space and does well when the discriminative pattern is a smooth "
         "combination of many channels; the random forest picks axis-aligned thresholds and is more "
         "robust to the many uninformative channels (frontal, occipital) that carry no motor "
-        "information at all, but it cannot easily express the *contrast* between left and right "
-        "hemisphere power that separates left- from right-fist imagery.",
-        "",
-        "### The gap between the two fold schemes is the real finding",
+        "information at all, but it cannot easily express the *contrast* between left- and "
+        "right-hemisphere power that separates left- from right-fist imagery.",
         "",
     ]
 
     if subject is not None:
+        lines += ["### The gap between the two fold schemes is the real finding", ""]
         sub_ranked = sorted(subject.items(), key=lambda kv: kv[1]["macro_f1_mean"], reverse=True)
         sub_best, sub_best_scores = sub_ranked[0]
         drop = {
